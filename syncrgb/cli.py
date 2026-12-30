@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import argparse
@@ -6,6 +5,7 @@ import sys
 from typing import Optional
 
 from . import __version__
+
 
 def build_startup_args(args: argparse.Namespace) -> list[str]:
     out: list[str] = []
@@ -17,6 +17,8 @@ def build_startup_args(args: argparse.Namespace) -> list[str]:
         out.append("--reverse")
     if args.mode != "vibrant":
         out.extend(["--mode", args.mode])
+    if args.led_gamma is not None:
+        out.extend(["--led-gamma", str(args.led_gamma)])
     if args.fps != 60:
         out.extend(["--fps", str(args.fps)])
     if args.monitor != 0:
@@ -31,6 +33,7 @@ def build_startup_args(args: argparse.Namespace) -> list[str]:
         out.append("--bios-apply")
     return out
 
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="syncrgb",
@@ -38,22 +41,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--version", action="version", version=f"SyncRGB {__version__}")
     p.add_argument("--output", default="auto", help="auto, asus_tuf, openrgb, wled, adalight, web (comma-separated).")
-    p.add_argument("--layout", choices=("spatial", "solid"), default="spatial", help="spatial=2D per-key/zones (default), solid=single color.")
-    p.add_argument("--reverse", action="store_true", help="Flip left/right order for reversed strips.")
-    p.add_argument("--mode", choices=("vibrant", "average"), default="vibrant", help="Single-zone extraction mode.")
+    p.add_argument("--layout", choices=("spatial", "solid"), default="spatial")
+    p.add_argument("--reverse", action="store_true")
+    p.add_argument("--mode", choices=("vibrant", "v0", "average"), default="vibrant")
     p.add_argument("--fps", type=int, default=60)
     p.add_argument("--monitor", type=int, default=0)
     p.add_argument("--capture", choices=("auto", "dxcam", "mss", "grim"), default="auto")
     p.add_argument("--list-monitors", action="store_true")
 
-    p.add_argument("--install-startup", action="store_true", help="Enable login auto-start and exit.")
-    p.add_argument("--remove-startup", action="store_true", help="Disable login auto-start and exit.")
-    p.add_argument("--startup-status", action="store_true", help="Show auto-start status and exit.")
+    p.add_argument("--install-startup", action="store_true")
+    p.add_argument("--remove-startup", action="store_true")
+    p.add_argument("--startup-status", action="store_true")
 
     p.add_argument("--tau", type=float, default=0.08)
     p.add_argument("--saturation", type=float, default=1.45)
     p.add_argument("--gain", type=float, default=1.6)
     p.add_argument("--gamma", type=float, default=0.90)
+    p.add_argument("--led-gamma", type=float, default=None, help="Output LED gamma (default: 1.25 vibrant, 1.0 v0).")
     p.add_argument("--dark-threshold", type=float, default=10.0)
     p.add_argument("--normalize", action="store_true")
     p.add_argument("--crop", type=float, default=0.12)
@@ -83,6 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-ansi", action="store_true")
     p.add_argument("--quiet", action="store_true")
     return p
+
 
 def main(argv: Optional[list[str]] = None) -> int:
     args = build_parser().parse_args(argv)

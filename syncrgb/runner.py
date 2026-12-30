@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import argparse
@@ -7,13 +6,14 @@ from ctypes import wintypes
 import signal
 import sys
 import time
-from typing import Optional, Tuple
+from typing import Tuple
 
 from .color import ColorConfig, parse_hex_color
 from .outputs.base import AsyncOutputWriter, OutputDevice, OutputFatalError
 
 OFF_POLL_SEC = 0.50
 ON_POLL_SEC = 0.15
+
 
 def _acquire_single_instance_mutex():
     if sys.platform != "win32":
@@ -32,10 +32,12 @@ def _acquire_single_instance_mutex():
         return None, False
     return (k32, handle), True
 
+
 def _release_mutex(mutex_obj) -> None:
     if mutex_obj is not None:
         k32, handle = mutex_obj
         k32.CloseHandle(handle)
+
 
 def _enable_windows_ansi() -> None:
     if sys.platform != "win32" or sys.stdout is None:
@@ -48,6 +50,7 @@ def _enable_windows_ansi() -> None:
             k32.SetConsoleMode(handle, mode.value | 0x0004)
     except Exception:
         pass
+
 
 def _resolve_output_names(args: argparse.Namespace) -> list[str]:
     raw = args.output.strip().lower()
@@ -66,6 +69,7 @@ def _resolve_output_names(args: argparse.Namespace) -> list[str]:
         chosen.append("openrgb")
 
     return chosen
+
 
 def _instantiate_outputs(names: list[str], args: argparse.Namespace) -> list[OutputDevice]:
     devices: list[OutputDevice] = []
@@ -111,6 +115,7 @@ def _instantiate_outputs(names: list[str], args: argparse.Namespace) -> list[Out
         raise
     return devices
 
+
 def _run_active_session(output_names: list[str], args: argparse.Namespace, is_running, check_standby: bool) -> str:
     import numpy as np
     from .capture import ScreenCapturer
@@ -120,9 +125,16 @@ def _run_active_session(output_names: list[str], args: argparse.Namespace, is_ru
     capturer = ScreenCapturer(backend=args.capture, monitor_idx=args.monitor, fps=args.fps)
 
     cfg = ColorConfig(
-        mode=args.mode, crop_ratio=args.crop, step=args.step,
-        saturation=args.saturation, tonemap_gain=args.gain, gamma=args.gamma,
-        dark_threshold=args.dark_threshold, normalize=args.normalize, response_tau=args.tau,
+        mode=args.mode,
+        crop_ratio=args.crop,
+        step=args.step,
+        saturation=args.saturation,
+        tonemap_gain=args.gain,
+        gamma=args.gamma,
+        dark_threshold=args.dark_threshold,
+        normalize=args.normalize,
+        response_tau=args.tau,
+        led_gamma=args.led_gamma,
     )
     solid_pipe = ColorPipeline(cfg)
 
@@ -151,7 +163,7 @@ def _run_active_session(output_names: list[str], args: argparse.Namespace, is_ru
         layout_tag = f"spatial ({grid_pipe.rows}x{grid_pipe.cols})" if grid_pipe else "solid"
         print(
             f"\n[ON] {capturer.backend_name} -> [{', '.join(d.name for d in devices)}] "
-            f"| Monitor {args.monitor} | {layout_tag}"
+            f"| Monitor {args.monitor} | {layout_tag} | Mode: {args.mode}"
         )
 
     try:
@@ -211,6 +223,7 @@ def _run_active_session(output_names: list[str], args: argparse.Namespace, is_ru
             w.close(exit_color=(exit_rgb if reason == "exit" else None))
 
     return reason
+
 
 def run(args: argparse.Namespace) -> int:
     _enable_windows_ansi()
