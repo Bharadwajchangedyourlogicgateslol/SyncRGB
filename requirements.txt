@@ -1,0 +1,7 @@
+numpy>=1.26,<3
+mss>=9.0,<11
+dxcam>=0.0.5; sys_platform == 'win32'
+opencv-python-headless>=4.8; sys_platform == 'win32'
+openrgb-python>=0.3.8
+flask>=3.0,<4
+pyserial>=3.5,<4
