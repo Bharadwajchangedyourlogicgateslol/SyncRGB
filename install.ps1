@@ -33,19 +33,26 @@ function Find-RealPython {
 function Find-OpenRgb {
     $inPath = Get-Command "OpenRGB.exe" -ErrorAction SilentlyContinue
     if ($inPath) { return $inPath.Source }
-    $candidates = @(
+    foreach ($c in @(
         "C:\Program Files\OpenRGB\OpenRGB.exe",
         "C:\Program Files (x86)\OpenRGB\OpenRGB.exe",
         (Join-Path $env:LOCALAPPDATA "Programs\OpenRGB\OpenRGB.exe"),
         (Join-Path $env:LOCALAPPDATA "OpenRGB\OpenRGB.exe")
-    )
-    foreach ($c in $candidates) {
+    )) {
         if (Test-Path $c) { return $c }
     }
     return $null
 }
 
-Write-Host "=== SyncRGB Setup (100% Local) ===" -ForegroundColor Cyan
+Write-Host "=== SyncRGB Installer / Updater ===" -ForegroundColor Cyan
+
+# Stop any running SyncRGB background instance so updates take effect immediately
+Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" |
+    Where-Object { $_.CommandLine -like "*-m syncrgb*" -or $_.CommandLine -like "*-m screenglow*" } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep -Milliseconds 300
+
+Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\ScreenGlow.lnk" -Force -ErrorAction SilentlyContinue
 
 $pyExe = Find-RealPython
 if (-not $pyExe) {
@@ -64,7 +71,7 @@ $extractDir = Join-Path $tmpRoot "src"
 New-Item -ItemType Directory -Path $tmpRoot -Force | Out-Null
 
 try {
-    Write-Host "[2/5] Downloading $RepoOwner/$RepoName..."
+    Write-Host "[2/5] Downloading latest $RepoOwner/$RepoName..."
     Invoke-WebRequest -Uri "https://github.com/$RepoOwner/$RepoName/archive/refs/heads/main.zip" -OutFile $zipFile -UseBasicParsing
     Expand-Archive -Path $zipFile -DestinationPath $extractDir -Force
     $inner = Get-ChildItem $extractDir -Directory | Select-Object -First 1
@@ -83,17 +90,16 @@ $venvDir = Join-Path $InstallDir ".venv"
 $venvPy  = Join-Path $venvDir "Scripts\python.exe"
 $venvPyw = Join-Path $venvDir "Scripts\pythonw.exe"
 
-Write-Host "[3/5] Installing Python packages..."
+Write-Host "[3/5] Installing / updating Python packages..."
 if (-not (Test-Path $venvPy)) { & $pyExe -m venv $venvDir }
 & $venvPy -m pip install --upgrade pip --quiet
-& $venvPy -m pip install "$InstallDir[all]"
+& $venvPy -m pip install "$InstallDir[all]" --quiet
+& $venvPy -m pip install --force-reinstall --no-deps "$InstallDir" --quiet
 
 Write-Host "[4/5] Checking keyboard hardware..."
 & $venvPy -c "import sys; from syncrgb.outputs.asus_tuf import AsusTufOutput; sys.exit(0 if AsusTufOutput.is_available() else 1)"
-$isAsusTuf = ($LASTEXITCODE -eq 0)
-
-if ($isAsusTuf) {
-    Write-Host "      Native ASUS TUF keyboard detected (zero extra software needed!)." -ForegroundColor Green
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "      Native ASUS TUF keyboard detected (no extra software needed!)." -ForegroundColor Green
 } elseif (-not (Find-OpenRgb)) {
     Write-Host "      Non-ASUS-TUF PC detected -> installing local OpenRGB (100% offline)..."
     try {
@@ -105,11 +111,11 @@ if ($isAsusTuf) {
     Write-Host "      Local OpenRGB found (auto-starts silently when needed)." -ForegroundColor Green
 }
 
-Write-Host "[5/5] Enabling auto-start at login & launching..."
+Write-Host "[5/5] Enabling auto-start & launching..."
 & $venvPy -m syncrgb --install-startup
+$ver = & $venvPy -m syncrgb --version
 Start-Process -FilePath $venvPyw -ArgumentList "-m syncrgb --quiet" -WorkingDirectory $InstallDir
 
 Write-Host ""
-Write-Host "Done! SyncRGB is running and will auto-start on every login." -ForegroundColor Green
-Write-Host "Tip: Turn OFF Windows Dynamic Lighting & conflicting RGB apps (Synapse / G Hub / iCUE / Aura Sync) if keys don't change."
-Write-Host "To disable auto-start: & '$venvPy' -m syncrgb --remove-startup"
+Write-Host "Done! $ver is now running and will auto-start on every login." -ForegroundColor Green
+Write-Host "To uninstall later: stop pythonw.exe, delete '$InstallDir' and SyncRGB.lnk from shell:startup."
