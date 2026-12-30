@@ -48,11 +48,6 @@ class ColorPipeline:
         self._smooth_b: Optional[float] = None
         self._last_time: Optional[float] = None
 
-    def _effective_led_gamma(self) -> float:
-        if self.cfg.led_gamma is not None:
-            return max(0.1, float(self.cfg.led_gamma))
-        return 1.0 if self.cfg.mode == "v0" else 1.25
-
     def _extract_vibrant(self, px) -> Tuple[float, float, float]:
         np = self._np
         if px.size == 0:
@@ -64,23 +59,13 @@ class ColorPipeline:
         chroma = mx - mn
         scene_v = float(np.mean(mx))
 
-        if self.cfg.mode == "v0":
-            mask = (chroma >= 14.0) & (mx >= 18.0)
-            if np.count_nonzero(mask) < max(3, len(px) // 80):
-                self._hist_ema = None
-                return float(np.mean(r)), float(np.mean(g)), float(np.mean(b))
-            cr, cg, cb = r[mask], g[mask], b[mask]
-            cc, cmx = chroma[mask], mx[mask]
-            weights = cc * (0.35 + 0.65 * (cmx / 255.0))
-        else:
-            rel_sat = chroma / np.maximum(mx, 1.0)
-            mask = (chroma >= 18.0) & (mx >= 18.0) & (rel_sat >= 0.12)
-            if np.count_nonzero(mask) < max(3, len(px) // 80):
-                self._hist_ema = None
-                return float(np.mean(r)), float(np.mean(g)), float(np.mean(b))
-            cr, cg, cb = r[mask], g[mask], b[mask]
-            cc, cmx, crs = chroma[mask], mx[mask], rel_sat[mask]
-            weights = cc * (0.30 + 0.70 * crs) * (0.35 + 0.65 * (cmx / 255.0))
+        mask = (chroma >= 14.0) & (mx >= 18.0)
+        if np.count_nonzero(mask) < max(3, len(px) // 80):
+            self._hist_ema = None
+            return float(np.mean(r)), float(np.mean(g)), float(np.mean(b))
+
+        cr, cg, cb = r[mask], g[mask], b[mask]
+        cc, cmx = chroma[mask], mx[mask]
 
         hue = np.zeros_like(cc)
         m_r = cmx == cr
@@ -92,6 +77,7 @@ class ColorPipeline:
 
         bins = 18
         bin_idx = np.clip((hue * (bins / 6.0)).astype(np.int32), 0, bins - 1)
+        weights = cc * (0.35 + 0.65 * (cmx / 255.0))
 
         hist = np.bincount(bin_idx, weights=weights, minlength=bins).astype(np.float32)
         hist_sum = float(np.sum(hist))
@@ -143,17 +129,10 @@ class ColorPipeline:
         nr, ng, nb = r * inv, g * inv, b * inv
         min_val = min(nr, ng, nb)
 
-        sat_target = max(0.0, self.cfg.saturation)
-        if self.cfg.mode == "v0":
-            eff_sat = sat_target
-        else:
-            rel_sat = 1.0 - min_val
-            sat_blend = min(1.0, max(0.0, (rel_sat - 0.08) / 0.14))
-            eff_sat = 1.0 + (sat_target - 1.0) * sat_blend
-
-        sr = max(0.0, (nr - min_val) * eff_sat + min_val)
-        sg = max(0.0, (ng - min_val) * eff_sat + min_val)
-        sb = max(0.0, (nb - min_val) * eff_sat + min_val)
+        sat = max(0.0, self.cfg.saturation)
+        sr = max(0.0, (nr - min_val) * sat + min_val)
+        sg = max(0.0, (ng - min_val) * sat + min_val)
+        sb = max(0.0, (nb - min_val) * sat + min_val)
 
         sat_max = max(sr, sg, sb, 1e-6)
         sr /= sat_max
@@ -168,13 +147,14 @@ class ColorPipeline:
             k = max(0.0, self.cfg.tonemap_gain)
             scale = ((u * (1.0 + k)) / (1.0 + k * u)) * gate
 
-        lg = self._effective_led_gamma()
-        or_ = min(1.0, max(0.0, sr * scale))
-        og_ = min(1.0, max(0.0, sg * scale))
-        ob_ = min(1.0, max(0.0, sb * scale))
-        if lg != 1.0:
-            return (or_ ** lg) * 255.0, (og_ ** lg) * 255.0, (ob_ ** lg) * 255.0
-        return or_ * 255.0, og_ * 255.0, ob_ * 255.0
+        if self.cfg.led_gamma is not None and self.cfg.led_gamma != 1.0:
+            lg = max(0.1, float(self.cfg.led_gamma))
+            return (
+                (min(1.0, max(0.0, sr * scale)) ** lg) * 255.0,
+                (min(1.0, max(0.0, sg * scale)) ** lg) * 255.0,
+                (min(1.0, max(0.0, sb * scale)) ** lg) * 255.0,
+            )
+        return sr * scale * 255.0, sg * scale * 255.0, sb * scale * 255.0
 
     def process_frame(self, frame, *, channel_order: str, now: float) -> Tuple[int, int, int]:
         height, width = frame.shape[:2]
@@ -227,11 +207,6 @@ class Grid2DPipeline:
         self._smooth = None
         self._last_time: Optional[float] = None
 
-    def _effective_led_gamma(self) -> float:
-        if self.cfg.led_gamma is not None:
-            return max(0.1, float(self.cfg.led_gamma))
-        return 1.0 if self.cfg.mode == "v0" else 1.25
-
     def process_frame(self, frame, *, channel_order: str, now: float):
         np = self._np
         height, width = frame.shape[:2]
@@ -266,8 +241,7 @@ class Grid2DPipeline:
             pmx = np.max(rf, axis=2)
             pmn = np.min(rf, axis=2)
             pchr = pmx - pmn
-            prel = pchr / np.maximum(pmx, 1.0)
-            pw = (0.08 + (pchr / 255.0) * (0.25 + 0.75 * prel) * (0.35 + 0.65 * (pmx / 255.0)))[..., None]
+            pw = (0.05 + (pchr / 255.0) * (0.35 + 0.65 * (pmx / 255.0)))[..., None]
             wrgb = rf * pw
 
             if rf.shape[0] < self.rows:
@@ -298,15 +272,7 @@ class Grid2DPipeline:
 
         norm = grid / safe_mx
         mn = np.min(norm, axis=2, keepdims=True)
-        sat_target = max(0.0, self.cfg.saturation)
-        if self.cfg.mode == "v0":
-            eff_sat = sat_target
-        else:
-            cell_sat = 1.0 - mn
-            sat_blend = np.clip((cell_sat - 0.08) / 0.14, 0.0, 1.0)
-            eff_sat = 1.0 + (sat_target - 1.0) * sat_blend
-
-        sat = np.maximum(0.0, (norm - mn) * eff_sat + mn)
+        sat = np.maximum(0.0, (norm - mn) * max(0.0, self.cfg.saturation) + mn)
         sat /= np.maximum(np.max(sat, axis=2, keepdims=True), 1e-6)
 
         if self.cfg.normalize:
@@ -317,9 +283,7 @@ class Grid2DPipeline:
             k = max(0.0, self.cfg.tonemap_gain)
             scale = ((u * (1.0 + k)) / (1.0 + k * u)) * gate
 
-        out01 = np.clip(sat * scale, 0.0, 1.0)
-        lg = self._effective_led_gamma()
-        target = (np.power(out01, lg) if lg != 1.0 else out01) * 255.0
+        target = sat * scale * 255.0
 
         if self._smooth is None or self._last_time is None:
             self._smooth = target
