@@ -3,7 +3,7 @@
 100% local, low-latency **spatial / per-key** ambient screen lighting for RGB keyboards, LED strips, and phone/tablet browsers.
 
 - **Spatial 2D per-key matching (`--layout spatial`, default):** Red on the left of your screen turns the left keys red while blue on the right turns the right keys blue—simultaneously at 60 FPS—using OpenRGB's real 2D key matrix (`matrix_map`). 4-zone keyboards and LED strips automatically map left-to-right.
-- **Single-zone flash precision:** Single-zone keyboards (like ASUS TUF F15) physically display one color at a time and automatically receive a fast vibrant dominant-hue flash with temporal hysteresis (no strobing) and soft Reinhard tone mapping.
+- **Single-zone flash precision:** Single-zone keyboards  physically display one color at a time and automatically receive a fast vibrant dominant-hue flash with temporal hysteresis (no strobing) and soft Reinhard tone mapping.
 - **Runs locally on any PC:** Native `asus_tuf` backend (`\\.\ATKACPI` volatile `0xB3` RAM / Linux `asus-nb-wmi`), plus auto-launched local offline **OpenRGB** (`127.0.0.1`) for Razer, Logitech G, Corsair, SteelSeries, HyperX, ASUS ROG, MSI, Lenovo, Keychron, Ducky, QMK, and more.
 - **Zero-GPU standby (ASUS TUF):** Automatically closes screen capture whenever the backlight is off.
 - **Self-contained LAN web server (`--output web`):** Zero external templates; turns any phone or tablet browser into a live ambient lamp over Wi-Fi (or Android USB `adb reverse`).
